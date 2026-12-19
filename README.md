@@ -2,6 +2,14 @@
 
 华南理工大学 · 刘元祯 · C++17 / OpenCV 4。仅用于机甲杯乒乓球项目的画面分析与仿真，不含实物控制接口。
 
+## 外接 USB 摄像头拍屏
+
+Windows 版 `USB.cmd` 按 DirectShow 设备名选择相机，输入编号回车才打开预览。`Rotor.cmd` 只全屏播放无标注转盘，不访问摄像头。完整流程见 `拍摄说明.txt`。旧的 `camera.cmd` 仍会直接录制默认相机，请不要与新入口混用。
+
+`src/rotor.cpp` 生成 36 秒拍屏素材。每种颜色静止 6 秒、匀速转动 12 秒，灯效每 3 秒按脚本切换。此处设计为便于拍摄的慢速练习序列，非仿真计分。图像位姿优先用 IPPE；无法通过有效性检查时尝试迭代 PnP，深度和重投影门限保持不变。`src/usb.cpp` 将相机和转盘分开，识别输入仅来自相机，录像前不写入画面。屏幕图案的物理尺寸和相机内参未经标定，画面中的距离只用于调试。
+
+`run.cmd rotor test` 检查转盘图像；`run.cmd rotor check Dawn_Rotor.mp4` 检查压缩后视频的每一帧。`run.cmd usb-replay 路径.mp4` 不开相机，使用视频检查录制链路，输出有 REPLAY 标记。`run.cmd rotor export rotor.avi` 导出无标注视频。
+
 ## Windows 本地场地
 
 有 `Dawn_Field_Win64.zip` 时，先将整个文件夹解压到可写目录，双击 `field.cmd`。它会启动内置裁判和 C++ 画面，不打开真实摄像头。请勿单独双击 `build/dawn_field.exe`，它等待裁判输入。源码版请先运行 `build.cmd`，并安装 Python 3.10 以上或将 `DAWN_PYTHON` 设为解释器完整路径；不需要额外的 Python 包。

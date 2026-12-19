@@ -1,11 +1,20 @@
 #include "vision.hpp"
+#include "rotor.hpp"
 #include <iostream>
 #include <filesystem>
 #include <ctime>
+#ifdef DAWN_USB
+int runUsb(const std::string& replay);
+#endif
 
 int main(int argc,char** argv) try {
     using namespace dawn;
     std::string mode=argc>1?argv[1]:"demo";
+    if(mode=="rotor") return rotor(argc-1,argv+1);
+#ifdef DAWN_USB
+    if(mode=="usb" && argc==2) return runUsb({});
+    if(mode=="usb-replay" && argc==3) return runUsb(argv[2]);
+#endif
     if(mode=="test" || mode=="demo") return bench(mode=="demo");
     if((mode!="camera" && mode!="video" && mode!="image") || argc<3) {
         std::cerr<<"dawn demo | test | camera INDEX | video FILE | image FILE  [both|red|blue] [--record] [--headless] [--calib=FILE]\n";

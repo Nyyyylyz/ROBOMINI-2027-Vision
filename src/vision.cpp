@@ -73,15 +73,19 @@ Result detect(const cv::Mat& bgr,const Camera& cam,const std::string& side) {
         constexpr double s=0.0475;
         const std::vector<cv::Point3d> world{{s,0,0},{0,s,0},{-s,0,0},{0,-s,0}};
         const std::vector<cv::Point2d> img(obj.lights.begin(),obj.lights.end());
-        Pose pose{};
-        if(!cv::solvePnP(world,img,cam.K(),cv::noArray(),pose.r,pose.t,false,cv::SOLVEPNP_IPPE)) continue;
-        if(!cv::checkRange(pose.r) || !cv::checkRange(pose.t) || pose.t[2]<0.15 || pose.t[2]>12) continue;
-        std::vector<cv::Point2d> projected;
-        cv::projectPoints(world,pose.r,pose.t,cam.K(),cv::noArray(),projected);
-        pose.rms=cv::norm(img,projected)/2;
-        if(!std::isfinite(pose.rms) || pose.rms>2.5) continue;
-        r.pose=pose;
-        r.pixel=obj.center;
+        // A nearly frontal, pixel-quantized cross can yield a non-finite IPPE solution.
+        for(auto method:{cv::SOLVEPNP_IPPE,cv::SOLVEPNP_ITERATIVE}) {
+            Pose pose{};
+            if(!cv::solvePnP(world,img,cam.K(),cv::noArray(),pose.r,pose.t,false,method)) continue;
+            if(!cv::checkRange(pose.r) || !cv::checkRange(pose.t) || pose.t[2]<0.15 || pose.t[2]>12) continue;
+            std::vector<cv::Point2d> projected;
+            cv::projectPoints(world,pose.r,pose.t,cam.K(),cv::noArray(),projected);
+            pose.rms=cv::norm(img,projected)/2;
+            if(!std::isfinite(pose.rms) || pose.rms>2.5) continue;
+            r.pose=pose;
+            r.pixel=obj.center;
+            break;
+        }
     }
     return r;
 }
