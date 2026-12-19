@@ -1,0 +1,8 @@
+build*/
+install/
+log/
+*.avi
+*.mp4
+*.csv
+*.png
+.vs/

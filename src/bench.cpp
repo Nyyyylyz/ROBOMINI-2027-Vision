@@ -1,0 +1,120 @@
+#include "vision.hpp"
+#include <iostream>
+#include <fstream>
+#include <algorithm>
+
+namespace dawn {
+namespace {
+using V=cv::Vec3d;
+constexpr int W=1280,H=720;
+const Camera cam=Camera::sim(W,H);
+const char* names[]={"FIXED","RANDOM FIXED","SMALL","BIG"};
+double angle(int m,int i,double t) {
+    double base=0.393+i*2*CV_PI/5;
+    if(m==2) return base-CV_PI*t/3;
+    if(m==3) return base+1.19*t+0.9/1.95*(1-cos(1.95*t));
+    return base;
+}
+V location(double a) {return {0.35*cos(a),1.942,0.433+0.35*sin(a)};}
+V optical(V p,State g) {
+    double x=cos(g.yaw)*p[0]+sin(g.yaw)*p[1], y=-sin(g.yaw)*p[0]+cos(g.yaw)*p[1];
+    return {x, y*sin(g.pitch)-p[2]*cos(g.pitch)+0.075, y*cos(g.pitch)+p[2]*sin(g.pitch)-0.036};
+}
+P uv(V p,State g) {
+    auto q=optical(p,g);
+    return {float(cam.cx+cam.fx*q[0]/q[2]),float(cam.cy+cam.fy*q[1]/q[2])};
+}
+cv::Mat render(int m,double t,State g,int pending,int activated,bool red) {
+    cv::Mat image(H,W,CV_8UC3,cv::Scalar(36,32,29));
+    for(int x=0;x<W;x+=64) cv::line(image,{x,0},{x,H},{43,39,35});
+    for(int y=0;y<H;y+=64) cv::line(image,{0,y},{W,y},{43,39,35});
+    auto hub=uv({0,1.942,0.433},g);
+    for(int i=0;i<5;++i) cv::line(image,hub,uv(location(angle(m,i,t)),g),{76,70,65},17,cv::LINE_AA);
+    cv::circle(image,hub,28,{105,99,89},-1,cv::LINE_AA);
+    cv::circle(image,hub,17,{46,40,36},-1,cv::LINE_AA);
+    for(int i=0;i<5;++i) {
+        double a=angle(m,i,t);
+        V center=location(a);
+        cv::circle(image,uv(center,g),56,{93,86,79},-1,cv::LINE_AA);
+        cv::circle(image,uv(center,g),54,{49,44,40},-1,cv::LINE_AA);
+        for(int j=0;j<4;++j) {
+            double b=a+j*CV_PI/2;
+            V dir(cos(b),0,sin(b)),normal(-sin(b),0,cos(b));
+            V c=center+0.0475*dir;
+            std::vector<cv::Point> poly;
+            for(int u:{-1,1}) for(int v:{-u,u}) poly.emplace_back(uv(c+0.0205*u*dir+0.010*v*normal,g));
+            bool on=i==pending || pending==-2 || ((activated&(1<<i)) && j%2);
+            cv::Scalar color=red?cv::Scalar(32,46,255):cv::Scalar(255,102,6);
+            cv::fillConvexPoly(image,poly,on?color:cv::Scalar(28,23,20),cv::LINE_AA);
+        }
+    }
+    cv::GaussianBlur(image,image,{3,3},0.7);
+    return image;
+}
+bool negativeTests() {
+    State g{0,0.18,12};
+    auto off=detect(render(0,0,g,-1,0,false),cam,"blue");
+    auto done=detect(render(0,0,g,-1,31,true),cam,"red");
+    auto many=detect(render(0,0,g,-2,0,false),cam,"blue");
+    auto wrong=detect(render(0,0,g,1,0,false),cam,"red");
+    return off.targets.empty() && !done.pose && done.targets.size()==5 && !many.pose && many.targets.size()==5 && wrong.targets.empty();
+}
+}
+
+int bench(bool video) {
+    cv::VideoWriter out;
+    std::ofstream log;
+    if(video) {
+        if(!out.open("bench.avi",cv::VideoWriter::fourcc('M','J','P','G'),30,{W,H})) return 1;
+        log.open("bench.csv");
+        log<<"mode,frame,side,pose,active,center_px,depth_mm,reprojection_px,yaw_rad,pitch_rad,omega,valid\n";
+    }
+    bool pass=negativeTests();
+    std::cout<<"off/active/ambiguous/wrong-side: "<<(pass?"OK":"FAIL")<<'\n';
+    for(int m=0;m<4;++m) {
+        State g{0,0.18,12}; Tracker tr;
+        double pixel=0,depth=0,rms=0;
+        int good=0,correct=0,valid=0;
+        const int order[]={2,0,3,1,4};
+        for(int f=0;f<180;++f) {
+            double t=f/30.;int active=0,step=f/36;
+            for(int a=0;a<step;++a) active|=1<<order[a];
+            int id=order[step];bool red=m%2;
+            auto frame=render(m,t,g,id,active,red);
+            auto r=detect(frame,cam,red?"red":"blue");
+            auto cmd=tr.update(r,cam,g,t);
+            auto truth=location(angle(m,id,t));
+            int num=0;for(auto& d:r.targets) num+=!d.pending();
+            double e=-1,z=-1,err=-1;
+            if(r.pose) {
+                e=cv::norm(r.pixel-uv(truth,g));z=1000*std::abs(r.pose->t[2]-optical(truth,g)[2]);err=r.pose->rms;
+                pixel+=e;depth+=z;rms+=err;++good;
+                if(num==step && e<2) ++correct;
+            }
+            valid+=cmd.valid;
+            if(!video) continue;
+            log<<names[m]<<','<<f<<','<<(red?"red":"blue")<<','<<bool(r.pose)<<','<<num<<','<<e<<','<<z<<','<<err<<','<<cmd.yaw<<','<<cmd.pitch<<','<<cmd.omega<<','<<cmd.valid<<'\n';
+            if(f==110) cv::imwrite("raw"+std::to_string(m)+".png",frame);
+            annotate(frame,r);
+            auto label=[&](int x,int y,std::string s,double size,cv::Scalar c){cv::putText(frame,s,{x,y},0,size,c,1,cv::LINE_AA);};
+            cv::Scalar white(245,244,239),aqua(204,233,92);
+            label(26,44,"DAWN  /  VISION     +     LOCAL SYNTHETIC TEST     /     NOT GAZEBO",0.68,aqua);
+            label(28,132,names[m],0.97,white);
+            label(28,170,red?"RED   /   30 FPS clip":"BLUE   /   30 FPS clip",0.56,white);
+            label(28,245,"DETECTED",0.55,aqua);
+            label(28,281,cv::format("Pending   %d",int(r.targets.size())-num),0.66,white);
+            label(28,316,cv::format("Active     %d",num),0.66,white);
+            label(28,410,"SIM SETPOINT",0.55,aqua);
+            label(28,445,cv::format("Yaw     %+.2f deg",cmd.yaw*180/CV_PI),0.62,white);
+            label(28,479,cv::format("Pitch    %+.2f deg",cmd.pitch*180/CV_PI),0.62,white);
+            label(28,513,cv::format("Rate    %+.2f rad/s",cmd.omega),0.62,white);
+            label(28,656,"Scripted light changes   /   no scored hits",0.52,white);
+            if(f==110) cv::imwrite("result"+std::to_string(m)+".png",frame);
+            out.write(frame);
+        }
+        std::cout<<names[m]<<" pose="<<good<<" exact="<<correct<<" valid="<<valid<<" center_px="<<pixel/std::max(1,good)<<" depth_mm="<<depth/std::max(1,good)<<" rms="<<rms/std::max(1,good)<<'\n';
+        pass=pass && correct>=175 && valid>=175 && depth<good*60;
+    }
+    return pass?0:2;
+}
+}
