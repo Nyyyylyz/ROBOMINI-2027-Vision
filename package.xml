@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>dawn_vision</name>
+  <version>0.1.0</version>
+  <description>Vision node for the ROBOMINI table tennis simulator</description>
+  <maintainer email="dawn@localhost.localdomain">Dawn Vision</maintainer>
+  <license>Proprietary</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>rclcpp</depend>
+  <depend>sensor_msgs</depend>
+  <depend>robomini_interfaces</depend>
+  <depend>libopencv-dev</depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

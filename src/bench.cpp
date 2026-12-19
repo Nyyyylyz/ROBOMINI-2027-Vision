@@ -51,6 +51,37 @@ cv::Mat render(int m,double t,State g,int pending,int activated,bool red) {
     cv::GaussianBlur(image,image,{3,3},0.7);
     return image;
 }
+// Independent test fixture: the controller receives pixels, not target IDs or ground truth.
+bool loopTest(int m) {
+    State g{}; Tracker tracker;
+    const int order[]={1,3,0,4,2};
+    int hits=0,shots=0,active=0;
+    double next=0,impact=-1,miss=0,worst=0;
+    for(int f=0;f<450 && hits<5;++f) {
+        double t=f/30.;
+        if(impact>=0 && t>=impact) {
+            if(miss<0.075) {active|=1<<order[hits];++hits;}
+            impact=-1;
+            if(hits==5) break;
+        }
+        int target=order[hits];
+        auto im=render(m,t,g,target,active,m%2);
+        auto r=detect(im,cam,m%2?"red":"blue");
+        auto c=tracker.update(r,cam,g,t);
+        if(c.ready && t>=next) {
+            double range=1.954/(cos(g.pitch)*cos(g.yaw));
+            double dt=(range-0.120)/g.speed;
+            impact=t+dt;
+            V p=location(angle(m,target,impact));
+            miss=hypot(p[0]+1.954*tan(g.yaw),p[2]-range*sin(g.pitch)+4.905*dt*dt);
+            next=t+0.42; ++shots; worst=std::max(worst,miss);
+        }
+        g.yaw+=std::clamp(c.yaw-g.yaw,-0.095,0.095);
+        g.pitch+=std::clamp(c.pitch-g.pitch,-0.065,0.065);
+    }
+    std::cout<<names[m]<<" local_loop hits="<<hits<<" trials="<<shots<<" max_offset_mm="<<worst*1000<<'\n';
+    return hits==5;
+}
 bool negativeTests() {
     State g{0,0.18,12};
     auto off=detect(render(0,0,g,-1,0,false),cam,"blue");
@@ -113,7 +144,7 @@ int bench(bool video) {
             out.write(frame);
         }
         std::cout<<names[m]<<" pose="<<good<<" exact="<<correct<<" valid="<<valid<<" center_px="<<pixel/std::max(1,good)<<" depth_mm="<<depth/std::max(1,good)<<" rms="<<rms/std::max(1,good)<<'\n';
-        pass=pass && correct>=175 && valid>=175 && depth<good*60;
+        pass=loopTest(m) && pass && correct>=175 && valid>=175 && depth<good*60;
     }
     return pass?0:2;
 }

@@ -1,5 +1,6 @@
 @echo off
 setlocal
+set VSLANG=1033
 cd /d "%~dp0"
 if not defined OpenCV_DIR set "OpenCV_DIR=C:\opencv\opencv\build\x64\vc16\lib"
 if not defined VSINSTALLDIR call "%ProgramFiles%\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat"
