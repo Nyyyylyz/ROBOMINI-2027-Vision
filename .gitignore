@@ -6,3 +6,5 @@ log/
 *.csv
 *.png
 .vs/
+__pycache__/
+runs/
