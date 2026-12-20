@@ -74,7 +74,10 @@ private:
         RCLCPP_INFO_THROTTLE(get_logger(),*get_clock(),1000,"lock=%d yaw=%.3f pitch=%.3f omega=%.3f",int(c.valid),c.yaw,c.pitch,c.omega);
         if(show || debug->get_subscription_count()) {
             dawn::annotate(frame,r);
-            cv::putText(frame,cv::format("SIM  yaw %.3f  pitch %.3f  delta %.3f %.3f rad  mode %d",c.yaw,c.pitch,c.yaw-state.yaw,c.pitch-state.pitch,int(out.mode)),{8,28},0,0.62,{20,230,255},2);
+            const double deg=180/CV_PI;
+            const std::string line=c.valid?cv::format("SIM  turn Y/P %+.2f %+.2f deg    goal %+.2f %+.2f deg    mode %d",
+                c.turnYaw*deg,c.turnPitch*deg,c.yaw*deg,c.pitch*deg,int(out.mode)):"SIM  no valid turn";
+            cv::putText(frame,line,{8,28},0,0.62,{20,230,255},2);
             if(show) {cv::imshow("Dawn / Gazebo",frame); if(cv::waitKey(1)==27) rclcpp::shutdown();}
             if(debug->get_subscription_count()) {
                 Image vis; vis.header=msg->header;vis.width=frame.cols;vis.height=frame.rows;

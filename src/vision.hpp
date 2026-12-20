@@ -29,6 +29,8 @@ struct State {double yaw=0,pitch=0,speed=12;};
 struct Command {
     double yaw=0,pitch=0.18,omega=0;
     bool valid=false,ready=false;
+    // Direct angular displacement to the current plate center, before prediction.
+    double turnYaw=0,turnPitch=0;
 };
 Result detect(const cv::Mat&,const Camera&,const std::string& side);
 void annotate(cv::Mat&,const Result&);

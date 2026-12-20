@@ -164,20 +164,22 @@ def run(args):
     with subprocess.Popen(launch, cwd=path, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           text=True, encoding='ascii', bufsize=1) as client, (path/'telemetry.csv').open('w', newline='') as f:
         writer = csv.writer(f)
-        writer.writerow('run frame mode time_s actual_yaw_rad actual_pitch_rad valid ready goal_yaw_rad goal_pitch_rad omega_rad_s depth_m rms_px shots score'.split())
+        writer.writerow('run frame mode time_s actual_yaw_rad actual_pitch_rad valid ready goal_yaw_rad goal_pitch_rad omega_rad_s depth_m rms_px shots score turn_yaw_deg turn_pitch_deg camera_x_m camera_y_m rvec_x rvec_y rvec_z'.split())
         run_no = 1
         try:
             while True:
                 client.stdin.write(field.packet())
                 client.stdin.flush()
                 response = client.stdout.readline().strip().split()
-                if len(response) != 8:
+                if len(response) != 15:
                     raise RuntimeError('Invalid response from vision client: ' + repr(response))
-                action, valid, ready, yaw, pitch, omega, depth, rms = map(float, response)
-                if not all(map(math.isfinite, (yaw, pitch, omega, depth, rms))):
+                action, valid, ready, yaw, pitch, omega, depth, rms, dy, dp, *pose = map(float, response)
+                if not all(map(math.isfinite, (yaw, pitch, omega, depth, rms, dy, dp, *pose))):
                     raise ValueError('Invalid feedback')
+                turn = [math.degrees(dy), math.degrees(dp)] if valid else ['', '']
                 writer.writerow([run_no,field.frame,field.sm.mode,round(field.time,5),field.yaw,field.pitch,
-                                 int(valid),int(ready),yaw,pitch,omega,depth,rms,field.sm.balls_fired,field.sm.score])
+                                 int(valid),int(ready),yaw,pitch,omega,depth,rms,field.sm.balls_fired,field.sm.score,
+                                 *turn, *(pose if depth>0 else ['']*5)])
                 if action == 8 or (field.done and args.headless) or (args.headless and field.time >= args.limit):
                     break
                 if action in (1,2,3,4,5,6,9):

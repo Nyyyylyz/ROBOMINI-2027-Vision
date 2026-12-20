@@ -99,6 +99,8 @@ int runUsb(const std::string& replay) {
         if(!cap.open(index,cv::CAP_DSHOW)) throw std::runtime_error("摄像头打开失败。请关闭占用它的程序，检查权限并重试。");
         cap.set(cv::CAP_PROP_FRAME_WIDTH,1280);
         cap.set(cv::CAP_PROP_FRAME_HEIGHT,720);
+        // Prefer compressed USB transport. Some cameras stall on raw 720p YUY2.
+        cap.set(cv::CAP_PROP_FOURCC,cv::VideoWriter::fourcc('M','J','P','G'));
     } else if(!cap.open(replay)) throw std::runtime_error("Cannot open replay");
     double fps=cap.get(cv::CAP_PROP_FPS);
     if(!(fps>=1 && fps<=120)) fps=30;

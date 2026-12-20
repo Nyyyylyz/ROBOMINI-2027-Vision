@@ -166,7 +166,12 @@ int run(int argc,char** argv) {
             if(display) action=interact(s,frame,r,c,screen);
         }
         std::cout<<action<<' '<<c.valid<<' '<<c.ready<<' '<<c.yaw<<' '<<c.pitch<<' '<<c.omega
-                 <<' '<<(r.pose?r.pose->t[2]:-1)<<' '<<(r.pose?r.pose->rms:-1)<<std::endl;
+                 <<' '<<(r.pose?r.pose->t[2]:-1)<<' '<<(r.pose?r.pose->rms:-1)
+                 <<' '<<c.turnYaw<<' '<<c.turnPitch;
+        const auto pose=r.pose.value_or(dawn::Pose{});
+        std::cout<<' '<<pose.t[0]<<' '<<pose.t[1];
+        for(double v:pose.r.val) std::cout<<' '<<v;
+        std::cout<<std::endl;
         if(action==8) break;
     }
     return 0;

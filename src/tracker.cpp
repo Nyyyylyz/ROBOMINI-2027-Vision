@@ -7,7 +7,7 @@ Command Tracker::update(const Result& r,const Camera& k,State g,double time,doub
     Command cmd;
     if(!r.pose || !std::isfinite(g.yaw+g.pitch+g.speed+time) || g.speed<1) {history.clear();return cmd;}
     // Simulator only. Local axes: right, forward, up. Use the known LED plane to stabilize depth.
-    constexpr double plane=1.942, hub=0.928-0.495, ring=0.350;
+    constexpr double plane=1.942, plate=1.954, hub=0.928-0.495, ring=0.350;
     double cy=cos(g.yaw),sy=sin(g.yaw),cp=cos(g.pitch),sp=sin(g.pitch);
     cv::Vec3d right(cy,sy,0), forward(-sy*cp,cy*cp,sp), up(sy*sp,-cy*sp,cp);
     auto eye=forward*0.036+up*0.075;
@@ -18,6 +18,10 @@ Command Tracker::update(const Result& r,const Camera& k,State g,double time,doub
     if(std::abs(depth-r.pose->t[2])>0.28 || std::abs(hypot(pt[0],pt[2]-hub)-ring)>0.085) {
         history.clear(); return cmd;
     }
+    // The LED face is 12 mm in front of the plate center. The barrel pivots
+    // about the gimbal origin, not about the displaced camera optical center.
+    cmd.turnYaw=std::remainder(atan2(-pt[0],plate)-g.yaw,2*CV_PI);
+    cmd.turnPitch=atan2(pt[2],hypot(pt[0],plate))-g.pitch;
     double angle=atan2(pt[2]-hub,pt[0]);
     if(!history.empty()) {
         auto [last,prev]=history.back();
@@ -40,8 +44,8 @@ Command Tracker::update(const Result& r,const Camera& k,State g,double time,doub
     for(int i=0;i<5;++i) {
         double a=angle+cmd.omega*(flight+delay);
         double x=ring*cos(a), z=hub+ring*sin(a);
-        double distance=hypot(x,1.954);
-        cmd.yaw=atan2(-x,1.954);
+        double distance=hypot(x,plate);
+        cmd.yaw=atan2(-x,plate);
         cmd.pitch=atan2(z+4.905*flight*flight,distance);
         flight=(distance/cos(cmd.pitch)-0.120)/g.speed;
     }

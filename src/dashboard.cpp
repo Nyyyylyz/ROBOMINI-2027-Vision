@@ -163,11 +163,13 @@ cv::Mat dashboard(const Snapshot& s,const cv::Mat& input,const dawn::Result& r,c
     text(48,734,L"视觉状态",16,muted);
     text(48,762,cleared?L"阶段完成":c.valid?L"已锁定":L"搜索中",24,cleared||c.valid?lime:gold,true);
     text(48,802,r.pose?L"重投影  "+fmt(r.pose->rms)+L" px":L"重投影  --",15,muted);
-    auto angle=[&](int x,const S& name,double cur,double dest) {
-        text(x,734,name,16,muted);text(x,762,fmt(cur*deg,2,true)+L"°",25,white,true);
-        text(x,802,c.valid?L"需转  "+fmt((dest-cur)*deg,2,true)+L"°":L"需转  --",15,muted);
+    auto angle=[&](int x,const S& name,double cur,double turn,double dest) {
+        text(x,730,name+L"   当前 "+fmt(cur*deg,2,true)+L"°",16,muted);
+        text(x,759,c.valid?L"需转  "+fmt(turn*deg,2,true)+L"°":L"需转  --",23,white,true);
+        text(x,801,c.valid?L"补偿后指令  "+fmt(dest*deg,2,true)+L"°":L"补偿后指令  --",15,muted);
     };
-    angle(308,L"偏航角   Yaw",s.state.yaw,c.yaw);angle(568,L"俯仰角   Pitch",s.state.pitch,c.pitch);
+    angle(302,L"偏航 Yaw",s.state.yaw,c.turnYaw,c.yaw);
+    angle(563,L"俯仰 Pitch",s.state.pitch,c.turnPitch,c.pitch);
     text(821,734,L"相机深度",16,muted);text(821,762,r.pose?fmt(r.pose->t[2],3)+L" m":L"--",25,white,true);
     text(821,802,c.valid?L"估计角速  "+fmt(c.omega)+L" rad/s":L"估计角速  --",15,muted);
     text(1096,105,L"本地命中",17,slate,true);text(1392,104,L"模拟发球  "+std::to_wstring(s.shots),16,slate,false,2);

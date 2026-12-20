@@ -90,6 +90,93 @@ bool negativeTests() {
     auto wrong=detect(render(0,0,g,1,0,false),cam,"red");
     return off.targets.empty() && !done.pose && done.targets.size()==5 && !many.pose && many.targets.size()==5 && wrong.targets.empty();
 }
+
+bool turnTests() {
+    double worstYaw=0,worstPitch=0;
+    int count=0;
+    for(bool red:{false,true}) for(double yaw:{-.08,0.,.08}) for(double pitch:{.14,.23}) {
+        const State state{yaw,pitch,12};
+        Tracker tracker;
+        for(int i=0;i<5;++i) {
+            const auto image=render(0,0,state,i,0,red);
+            const auto c=tracker.update(detect(image,cam,red?"red":"blue"),cam,state,i/30.);
+            if(!c.valid) return false;
+            // Compare against the known plate center, independently of the camera ray.
+            const auto p=location(angle(0,i,0));
+            const double dy=atan2(-p[0],1.954)-yaw;
+            const double dp=atan2(p[2],hypot(p[0],1.954))-pitch;
+            worstYaw=std::max(worstYaw,std::abs(c.turnYaw-dy)*180/CV_PI);
+            worstPitch=std::max(worstPitch,std::abs(c.turnPitch-dp)*180/CV_PI);
+            ++count;
+        }
+        const auto lost=tracker.update({},cam,state,.2);
+        if(lost.valid || lost.ready) return false;
+    }
+    std::cout<<"turn cases="<<count<<" max_yaw_deg="<<worstYaw<<" max_pitch_deg="<<worstPitch<<'\n';
+    return count==60 && worstYaw<.1 && worstPitch<.1;
+}
+
+bool screenLightTests() {
+    const auto k=Camera::sim(440,240);
+    for(bool red:{false,true}) for(bool dim:{false,true}) {
+        cv::Mat image(240,440,CV_8UC3,cv::Scalar::all(30));
+        const int peak=dim?110:255;
+        const cv::Scalar rim=red?cv::Scalar(16,peak/2,peak):cv::Scalar(peak,peak/2,16);
+        const cv::Scalar core=red?cv::Scalar(8,peak,peak):cv::Scalar(peak,peak,8);
+        auto light=[&](int x,int y,int w,int h,bool colored) {
+            cv::Rect box(x-w/2,y-h/2,w,h);
+            image(box).setTo(colored?rim:core);
+            image(cv::Rect(box.x+2,box.y+2,w-4,h-4)).setTo(core);
+        };
+        // Broad radial lights alone must not form an active pair. With an
+        // aligned tangential pair they complete a motion-blurred cross.
+        for(int s:{-24,24}) {
+            light(100,120+s,22,22,true);
+            light(260+s,120,30,13,true);
+            light(370+s,120,22,11,false);
+            image(cv::Rect(250+s,185,20,10)).setTo(red?cv::Scalar(79,22,8):cv::Scalar(8,22,79));
+        }
+        image.at<cv::Vec3b>(20,20)=red?cv::Vec3b(0,0,255):cv::Vec3b(255,0,0);
+        auto pair=detect(image,k,"both");
+        if(pair.pose || pair.targets.size()!=1 || pair.targets[0].pending() ||
+           cv::norm(pair.targets[0].center-P(260,120))>1) return false;
+        for(int s:{-24,24}) light(100+s,120,30,13,true);
+        auto cross=detect(image,k,"both");
+        if(!cross.pose || cross.targets.size()!=2 || cv::norm(cross.pixel-P(100,120))>1 ||
+           !detect(image,k,red?"blue":"red").targets.empty()) return false;
+    }
+    return true;
+}
+
+bool screenBackgroundTests() {
+    const auto k=Camera::sim(640,360);
+    for(bool red:{false,true}) {
+        const cv::Scalar lamp=red?cv::Scalar(20,40,245):cv::Scalar(245,105,20);
+        const cv::Scalar other=red?cv::Scalar(245,105,20):cv::Scalar(20,40,245);
+        cv::Mat image(360,640,CV_8UC3,cv::Scalar::all(45));
+        // A closed screen border surrounds the lights. Bright neutral holes in
+        // a colored panel must not become lamps when we traverse nested contours.
+        cv::rectangle(image,{28,18,584,230},lamp,5);
+        cv::rectangle(image,{55,35,180,45},lamp,cv::FILLED);
+        for(int dx:{-24,24}) cv::rectangle(image,{134+dx,52,22,11},cv::Scalar::all(210),cv::FILLED);
+        if(!detect(image,k,"both").targets.empty()) return false;
+
+        for(int d:{-24,24}) {
+            cv::rectangle(image,{144+d,143,23,11},lamp,cv::FILLED);
+            cv::rectangle(image,{150,137+d,11,23},lamp,cv::FILLED);
+            cv::rectangle(image,{375+d,122,21,11},lamp,cv::FILLED);
+        }
+        cv::line(image,{155,124},{179,148},lamp,1); // smear between two neighbors
+        for(int d:{-8,8}) {
+            cv::rectangle(image,{300+d,301,8,5},lamp,cv::FILLED);
+            cv::rectangle(image,{470+d,301,8,5},other,cv::FILLED);
+        }
+        auto result=detect(image,k,"both");
+        if(!result.pose || cv::norm(result.pixel-P(155,148))>1 || result.targets.size()!=2) return false;
+        for(const auto& t:result.targets) if(!t.pending() && cv::norm(t.center-P(385,127))>1) return false;
+    }
+    return true;
+}
 }
 
 int bench(bool video) {
@@ -102,6 +189,13 @@ int bench(bool video) {
     }
     bool pass=negativeTests();
     std::cout<<"off/active/ambiguous/wrong-side: "<<(pass?"OK":"FAIL")<<'\n';
+    const bool screen=screenLightTests();
+    std::cout<<"clipping/dim/blur/color distractors: "<<(screen?"OK":"FAIL")<<'\n';
+    const bool background=screenBackgroundTests();
+    std::cout<<"screen border/holes/reflections: "<<(background?"OK":"FAIL")<<'\n';
+    const bool turn=turnTests();
+    std::cout<<"geometric turn / lost target: "<<(turn?"OK":"FAIL")<<'\n';
+    pass=pass && screen && background && turn;
     for(int m=0;m<4;++m) {
         State g{0,0.18,12}; Tracker tr;
         double pixel=0,depth=0,rms=0;
