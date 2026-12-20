@@ -1,0 +1,6 @@
+*.c -text
+*.h -text
+*.s -text
+*.uvprojx -text
+*.scvd -text
+*.dbgconf -text

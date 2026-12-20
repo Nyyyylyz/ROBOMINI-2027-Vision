@@ -1,4 +1,8 @@
-# 破晓队｜ROBOMINI 2027 视觉中期工程
+# 破晓队｜ROBOMINI 2027 中期工程
+
+**电控组**：[PS2 遥控麦轮小车与机械臂](electronics/ps2-mecanum-arm/)（STM32F103C8，Keil µVision）。这是独立工程，不参与视觉组的 CMake 构建。
+
+## 视觉组
 
 华南理工大学 · 刘元祯 · C++17 / OpenCV 4。仅用于机甲杯乒乓球项目的画面分析与仿真，不含实物控制接口。
 
